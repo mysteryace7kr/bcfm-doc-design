@@ -139,6 +139,7 @@
       content:attr(data-fill); position:absolute; top:7mm; right:20mm;
       font-size:9.5px; letter-spacing:0.02em; line-height:1; color:var(--muted); }
   doc-page[data-show-fill] .page[data-fill-state="low"]::before,
+  doc-page[data-show-fill] .page[data-fill-state="high"]::before,
   doc-page[data-show-fill] .page[data-fill-state="over"]::before{ color:var(--ink-strong); font-weight:700; }
   @media print{ doc-page .page[data-fill]::before{ content:none !important; display:none !important; } }
 </style>
@@ -191,7 +192,7 @@
 </doc-page>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props="{
-  &quot;fitMode&quot;: {&quot;editor&quot;: &quot;enum&quot;, &quot;options&quot;: [&quot;자동 95%&quot;, &quot;수동&quot;], &quot;default&quot;: &quot;자동 95%&quot;, &quot;tsType&quot;: &quot;string&quot;, &quot;section&quot;: &quot;조판&quot;},
+  &quot;fitMode&quot;: {&quot;editor&quot;: &quot;enum&quot;, &quot;options&quot;: [&quot;자동 97%&quot;, &quot;수동&quot;], &quot;default&quot;: &quot;자동 97%&quot;, &quot;tsType&quot;: &quot;string&quot;, &quot;section&quot;: &quot;조판&quot;},
   &quot;bodySize&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 14, &quot;min&quot;: 12.5, &quot;max&quot;: 15.5, &quot;step&quot;: 0.5, &quot;unit&quot;: &quot;px&quot;, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;조판&quot;},
   &quot;lineSpacing&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 1.85, &quot;min&quot;: 1.7, &quot;max&quot;: 2.0, &quot;step&quot;: 0.05, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;조판&quot;},
   &quot;showFill&quot;: {&quot;editor&quot;: &quot;boolean&quot;, &quot;default&quot;: true, &quot;tsType&quot;: &quot;boolean&quot;, &quot;section&quot;: &quot;조판&quot;},
@@ -206,9 +207,9 @@
   &quot;p9Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;},
   &quot;p10Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;}
 }">
-// 채움 맞춤 — 자동 95% / 수동.
+// 채움 맞춤 — 자동 97% / 수동. 적정 범위 95~98% (2026-12-04 사용자 결정).
 //  · 자동: 마지막 쪽을 뺀 쪽마다 줄간을 1.70~2.00(속성 패널 줄간 눈금과 같은
-//    범위) 안에서 찾아 채움 95% 에 맞춘다. 줄간 1.70 에서도 넘치면 그때만
+//    범위) 안에서 찾아 채움 97% 에 맞춘다. 줄간 1.70 에서도 98% 를 넘으면 그때만
 //    자간을 -0.05em 까지 좁힌다. 마지막 쪽은 기준이 없으므로 줄간 눈금값 그대로.
 //  · 수동: 줄간 눈금값 + 쪽별 가감(p1~p10, 11쪽부터는 0). 결과는 1.70~2.00 로 자른다.
 // 쪽 수는 세어서 맞춘다 — section.page 를 늘리고 줄여도 손볼 곳이 없다.
@@ -217,7 +218,7 @@
 // window.__DOC_NOAUTO 를 켜서 이 맞춤을 끄고 문서 전체 값으로 잰다.
 class Component extends DCLogic {
   docRef = React.createRef();
-  LO = 1.70; HI = 2.00; TARGET = 0.95; PASS = 0.92; LS0 = -0.015; LSMIN = -0.05;
+  LO = 1.70; HI = 2.00; TARGET = 0.97; BAND_LO = 0.95; BAND_HI = 0.98; LS0 = -0.015; LSMIN = -0.05;
   componentDidMount() {
     const run = () => this.refit();
     (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve())
@@ -231,7 +232,7 @@ class Component extends DCLogic {
     cancelAnimationFrame(this._raf);
     this._raf = requestAnimationFrame(() => this.refit());
   }
-  auto() { return (this.props.fitMode ?? '자동 95%') !== '수동'; }
+  auto() { return (this.props.fitMode ?? '자동 97%') !== '수동'; }
   base() { return this.props.lineSpacing ?? 1.85; }
   clamp(v) { return Math.min(this.HI, Math.max(this.LO, v)); }
   measure(sec) {
@@ -273,12 +274,12 @@ class Component extends DCLogic {
           if (this.measure(sec) > this.TARGET) {
             lh = this.LO;
             // 최소 줄간에서도 넘칠 때만 자간을 좁힌다(마지막 수단)
-            if (this.measure(sec) > 0.99) {
+            if (this.measure(sec) > this.BAND_HI) {
               let lo = this.LSMIN, hi = this.LS0;
               setLs(this.LSMIN);
-              if (this.measure(sec) > 0.99) ls = this.LSMIN;
+              if (this.measure(sec) > this.BAND_HI) ls = this.LSMIN;
               else {
-                for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; setLs(m); if (this.measure(sec) > 0.99) hi = m; else lo = m; }
+                for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; setLs(m); if (this.measure(sec) > this.BAND_HI) hi = m; else lo = m; }
                 ls = Math.round(lo * 1000) / 1000;
               }
             }
@@ -291,11 +292,12 @@ class Component extends DCLogic {
       }
       setLh(lh); setLs(ls);
       const f = this.measure(sec);
-      const state = f > 1.001 ? 'over' : (!last && f < this.PASS ? 'low' : 'ok');
+      // 적정 95~98%. 마지막 쪽은 기준이 없으므로 넘침만 본다.
+      const state = f > 1.001 ? 'over' : last ? 'ok' : f < this.BAND_LO ? 'low' : f > this.BAND_HI + 0.0005 ? 'high' : 'ok';
       sec.setAttribute('data-fill-state', state);
       sec.setAttribute('data-fill',
         '채움 ' + (f * 100).toFixed(1) + '%' +
-        (state === 'over' ? ' · 넘침' : state === 'low' ? ' · 92% 미만' : '') +
+        (state === 'over' ? ' · 넘침' : state === 'low' ? ' · 95% 미만' : state === 'high' ? ' · 98% 초과' : '') +
         (last ? ' · 마지막 쪽' : '') +
         ' · 줄간 ' + Number(lh).toFixed(2) +
         (Math.abs(ls - this.LS0) > 0.0005 ? ' · 자간 ' + Number(ls).toFixed(3) + 'em' : ''));
