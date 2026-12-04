@@ -19,6 +19,8 @@
       const kids = [...body.children];
       const last = kids[kids.length - 1];
       const used = last ? last.getBoundingClientRect().bottom - br.top : 0;
+      // 쪽별 줄간 — 서식의 「채움 맞춤」이 쪽마다 다른 줄간을 적을 수 있다
+      const plh = parseFloat(getComputedStyle(p).lineHeight) || lh;
       return {
         page: i + 1,
         boxPx: +br.height.toFixed(1),
@@ -26,7 +28,8 @@
         fillPct: +((used / br.height) * 100).toFixed(1),
         leftPx: +(br.height - used).toFixed(1),
         leftMm: +((br.height - used) / MM).toFixed(0),
-        usedLines: +(used / lh).toFixed(1),
+        lineHeightPx: +plh.toFixed(2),
+        usedLines: +(used / plh).toFixed(1),
         overflow: used > br.height + 0.5,
       };
     });
@@ -61,7 +64,10 @@
       const box = document
         .querySelector('doc-page > section.page')
         .getBoundingClientRect();
-      if (box.height > 0) return requestAnimationFrame(emit);
+      // 서식의 「채움 맞춤」(자동 95%)이 쪽별 줄간을 다 적을 때까지 기다린다
+      // (data-fill 이 붙는다). 맞춤이 없는 문서는 약 2초 뒤 그대로 잰다.
+      const fitted = document.querySelector('doc-page > section.page[data-fill]');
+      if (box.height > 0 && (fitted || tries > 60)) return requestAnimationFrame(emit);
     }
     if (++tries > 150) return emit(); // 약 5초 — 실패해도 이유를 남긴다
     setTimeout(poll, 33);

@@ -10,6 +10,10 @@ measure.sh 는 재기만 한다. 이쪽은 실제로 고친다 — .body 안의 
 
 블록 하나를 반드시 새 쪽에서 시작해야 할 때만 그 블록에 data-break="page" 를
 붙인다. 그 밖에는 전부 자동이다.
+
+쪽은 98% 까지만 채운다(서식의 채움 맞춤 적정 범위 95~98% 의 위끝). 그다음
+묶음 유지(keep_units)가 쪽 경계에 걸린 묶음을 한 쪽으로 모은다.
+    --no-keep   묶음 유지를 끈다
 """
 import html as htmlmod
 import json
@@ -26,6 +30,19 @@ import threading
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 EPS = 0.5          # 반올림 오차 여유(px)
 SAFETY = 2.0       # 지면 바닥에 남겨 두는 여유(px). 소수점에서 잘리는 것을 막는다
+# 쪽을 채우는 상한. 서식의 「채움 맞춤」 적정 범위(95~98%)의 위끝이다. 100% 까지
+# 채워 두면 줄간을 최소(1.70)로 내려도 98% 아래로 못 내려온다(2026-12-04 실측 98.8%).
+PACK_FILL = 0.98
+# 묶음 유지 — 서식의 채움 맞춤이 줄일 수 있는 하한. report.dc.html 의 LO·GAPMIN 과 같다.
+LH_MIN = 1.70
+GAP_MIN = 0.6
+LH_MAX = 2.00
+BAND_LO = 0.95
+
+
+def cap(avail):
+    """한 쪽에 담을 수 있는 높이."""
+    return min(avail - SAFETY, avail * PACK_FILL)
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input",
         "link", "meta", "source", "track", "wbr"}
 # 뒤 블록과 떼어 놓지 않는다 — 쪽 맨 아래에 제목만 남는 꼴을 막는다
@@ -223,13 +240,17 @@ class Prober:
             f"font-weight:{w};src:url(./Pretendard-{w}.ttf) format('truetype');"
             f"font-display:block}}" for w in self.fonts) + "</style>\n"
 
-    def probe(self, html, fs=None, lh=None, splits=None):
+    def probe(self, html, fs=None, lh=None, splits=None, gap=None):
         name = "__fit__.dc.html"
         # 네트워크 웹폰트는 지연 로딩돼 대체 글꼴로 재는 사고가 난다. 끊고
         # 로컬 TTF 를 물린다 — 같은 서체이므로 자폭이 같고, 오프라인에서도
         # 항상 같은 값이 나온다.
         html = re.sub(r'<link[^>]*fonts\.(?:googleapis|gstatic)\.com[^>]*>', "", html)
         tag = self.PRINT_GEOM + self.local_fonts()
+        # 서식의 「채움 맞춤」(자동 95%)을 끈다. 그 맞춤은 쪽마다 줄간을 따로
+        # 적는데, 여기서는 문서 전체 조판값 하나로 쪽을 나누고 판정해야 한다
+        # (STYLE.md 합격 기준). 맞춤은 그 뒤 화면·PDF 에서 92%→95% 를 다듬는다.
+        tag += "<script>window.__DOC_NOAUTO=true;</script>\n"
         if splits:
             tag += ("<script>window.__FIT_SPLITS=" + json.dumps(splits, ensure_ascii=False)
                     + ";</script>\n")
@@ -238,6 +259,9 @@ class Prober:
             # !important 로 눌러 조판값을 그때그때 바꿔 가며 잰다.
             tag += (f'<style>doc-page{{--body-fs:{fs}px!important;'
                     f'--body-lh:{lh}!important}}</style>\n')
+        if gap is not None:
+            # 서식의 쪽별 간격(--gap) 을 눌러 잰다 — 묶음 유지가 쓸 수 있는 최소 높이
+            tag += f'<style>doc-page > section.page{{--gap:{gap}!important}}</style>\n'
         tag += '<script src="./fit-probe.js"></script>\n'
         html = html.replace("</body>", tag + "</body>", 1) if "</body>" in html else html + tag
         with open(os.path.join(self.work, name), "w", encoding="utf-8") as f:
@@ -284,7 +308,7 @@ def pack(blocks, avail):
             need += max(blocks[j]["mb"], nb["mt"]) + nb["h"]
             j += 1
 
-        if cur and used + need > avail - SAFETY:
+        if cur and used + need > cap(avail):
             pages.append(cur)
             cur, used, prev_mb = [], 0.0, 0.0
             continue
@@ -408,7 +432,7 @@ def refit(pr, doc, blocks_html, fs, lh, avail, rounds=6, quiet=False):
             if j >= len(flat):
                 continue
             tgt = flat[j]
-            gap = avail - used - consumed - max(mb, tgt["mt"]) - SAFETY
+            gap = cap(avail) - used - consumed - max(mb, tgt["mt"])
             if (gap >= MIN_GAP and tgt["h"] > gap and not tgt["break"]
                     and blocks_html[j] not in refused):
                 req.append({"index": j, "maxPx": round(gap, 1)})
@@ -448,6 +472,104 @@ def refit(pr, doc, blocks_html, fs, lh, avail, rounds=6, quiet=False):
     return blocks_html, made
 
 
+# ── 묶음 유지 ───────────────────────────────────────────────────────────
+# 맥락상 이어지는 것은 한 쪽에 둔다(2026-12-04 사용자 결정). 묶음은 부모 블록
+# (○ 항목·번호 문단·표제)과 그 뒤에 딸린 블록(▶ · 가.나. · ①② · ※ · ⇨ · 인용)이다.
+#  ① 다음 쪽 첫머리에 앞 묶음의 꼬리가 2블록 이하로 남으면 앞 쪽으로 끌어올린다.
+#     서식의 채움 맞춤이 줄간(1.70까지)과 쪽 간격(0.6배까지)을 줄여 받아 준다.
+#  ② ※ 단서는 바로 앞 블록과 떨어지지 않는다 — 혼자 넘어갔으면 끌어올린다.
+#  ③ 끌어올릴 수 없으면 묶음 전체를 다음 쪽으로 넘긴다. 단, 앞 쪽이 줄간 2.00 안에서
+#     95% 를 채울 수 있을 때만. 부모만 쪽 바닥에 홀로 남은 경우도 넘긴다.
+# 줄바꿈은 바꾸지 않는다 — 블록을 쪽 사이에서 옮기기만 한다.
+CHILD_CLS = {"t", "k", "n", "r", "quote", "k2", "n2"}
+
+
+def is_child(b, prev):
+    cls = set((b.get("cls") or "").split())
+    if cls & CHILD_CLS:
+        return True
+    # 「○ 확인된 사실」 같은 표제성 ○ 바로 뒤의 표는 그 ○ 에 딸린다
+    return b.get("tag") == "TABLE" and prev is not None and "o" in (prev.get("cls") or "").split()
+
+
+def stack(bs, key="N"):
+    used, prev = 0.0, 0.0
+    for j, b in enumerate(bs):
+        m = b[key]
+        used += (m["mt"] if j == 0 else max(prev, m["mt"])) + m["h"]
+        prev = m["mb"]
+    return used
+
+
+def keep_units(pr, doc, page_html, fs, lh, avail, quiet=False):
+    flat_html = [h for pg in page_html for h in pg]
+    src = doc.render([flat_html])
+    n_meas = pr.probe(src, fs, lh)
+    m_meas = pr.probe(src, fs, min(lh, LH_MIN), gap=GAP_MIN)
+    nk = [k for p in n_meas["pages"] for k in p["kids"]]
+    mk = [k for p in m_meas["pages"] for k in p["kids"]]
+    if not (len(nk) == len(mk) == len(flat_html)):
+        raise SystemExit("묶음 유지: 블록 수가 안 맞는다")
+    blocks = []
+    for i, (a, b, h) in enumerate(zip(nk, mk, flat_html)):
+        blocks.append({"i": i, "tag": a["tag"], "cls": a["cls"], "html": h,
+                       "N": a, "M": b, "h": a["h"], "mt": a["mt"], "mb": a["mb"],
+                       "break": 'data-break="page"' in h})
+    for i, b in enumerate(blocks):
+        b["child"] = i > 0 and is_child(b, blocks[i - 1])
+
+    pages, k = [], 0
+    for pg in page_html:
+        pages.append(blocks[k:k + len(pg)])
+        k += len(pg)
+
+    # 앞 쪽이 줄간을 2.00 까지 늘려 95% 에 닿으려면 지금(본래 줄간) 몇 % 는 있어야 하나
+    min_keep = BAND_LO * lh / LH_MAX + 0.02
+    moves = []
+    for _ in range(40):
+        changed = False
+        for p in range(len(pages) - 1):
+            cur, nxt = pages[p], pages[p + 1]
+            if not nxt or not nxt[0]["child"] or nxt[0]["break"]:
+                continue
+            tail = []
+            for b in nxt:
+                if b["child"]:
+                    tail.append(b)
+                else:
+                    break
+            head_at = len(cur)
+            while head_at > 0 and cur[head_at - 1]["child"]:
+                head_at -= 1
+            head_at = max(0, head_at - 1)            # 부모 블록까지
+            on_cur = cur[head_at:]
+            note_only = "n" in nxt[0]["cls"].split() and len(tail) > 2
+
+            pull = tail if len(tail) <= 2 else (tail[:1] if note_only else [])
+            if pull and stack(cur + pull, "M") <= cap(avail):
+                pages[p] = cur + pull
+                pages[p + 1] = nxt[len(pull):]
+                moves.append(f"{p + 2}쪽 첫머리 {len(pull)}블록 → {p + 1}쪽으로 끌어올림")
+                changed = True
+            elif (len(tail) <= 2 or len(on_cur) == 1) and head_at > 0 \
+                    and stack(cur[:head_at]) / avail >= min_keep:
+                pages[p] = cur[:head_at]
+                pages[p + 1] = on_cur + nxt
+                moves.append(f"{p + 1}쪽 바닥 묶음 {len(on_cur)}블록 → {p + 2}쪽으로 넘김")
+                changed = True
+            else:
+                continue
+            # 넘친 뒤쪽은 다시 담는다
+            rest = [b for pg in pages[p + 1:] for b in pg]
+            pages = pages[:p + 1] + [pg for pg in pack(rest, avail) if pg]
+            break
+        if not changed:
+            break
+    if moves and not quiet:
+        print("  ⋯ 묶음 유지: " + " / ".join(moves))
+    return [[b["html"] for b in pg] for pg in pages if pg]
+
+
 # ── 합격 기준 ───────────────────────────────────────────────────────────
 # 문서 하나가 "제대로 조판됐다"고 말할 수 있는 조건. 이걸 통과하지 못하면
 # 사람이 봐야 한다 — 도구가 더 할 수 있는 게 없다는 뜻이다.
@@ -455,13 +577,16 @@ MIN_FILL = 0.92        # 마지막 쪽을 뺀 모든 쪽
 MIN_BODY_PX = 13.0     # 인쇄해서 읽는 문서의 하한
 
 
-def judge(pages, fs):
-    """합격이면 빈 목록, 아니면 걸린 까닭들."""
+def judge(pages, fs, squeezable=(), stretchable=()):
+    """합격이면 빈 목록, 아니면 걸린 까닭들. squeezable 은 서식의 채움 맞춤이
+    줄간·쪽 간격을 줄여 받아 주는 쪽(묶음 유지로 끌어올린 쪽)이다."""
     why = []
-    over = [p["page"] for p in pages if p["usedPx"] > p["availPx"] + EPS]
+    over = [p["page"] for p in pages if p["usedPx"] > p["availPx"] + EPS
+            and p["page"] not in squeezable]
     if over:
         why.append(f"{', '.join(map(str, over))}쪽이 넘쳐 잘린다 — 한 블록이 한 쪽보다 크다")
-    loose = [p["page"] for p in pages[:-1] if p["fillPct"] < MIN_FILL * 100]
+    loose = [p["page"] for p in pages[:-1] if p["fillPct"] < MIN_FILL * 100
+             and p["page"] not in stretchable]
     if loose:
         why.append(f"{', '.join(map(str, loose))}쪽이 {MIN_FILL*100:.0f}% 미만 — "
                    f"나눌 수 없는 표·제목 덩어리가 걸렸다. 그 자리를 사람이 본다")
@@ -640,6 +765,7 @@ def main():
     dry = "--dry" in sys.argv
     no_sweep = "--no-sweep" in sys.argv
     no_split = "--no-split" in sys.argv
+    no_keep = "--no-keep" in sys.argv
     if len(args) != 1:
         raise SystemExit(__doc__)
     path = os.path.abspath(args[0])
@@ -674,7 +800,10 @@ def main():
             fs, lh, pages, blocks = sweep(pr, doc, pages, (dfs, dlh),
                                           blocks, avail, no_split)
 
-        out = doc.render([p["html"] for p in pages])
+        page_html = [p["html"] for p in pages]
+        if not no_keep:
+            page_html = keep_units(pr, doc, page_html, fs, lh, avail)
+        out = doc.render(page_html)
         if (fs, lh) != (dfs, dlh):
             # 문서 전체를 손봐야 한다. @property 는 머리말에 있지만 x-dc 의
             # 속성 기본값(data-props · renderVals 의 ?? 14)은 </doc-page> 뒤에
@@ -685,10 +814,17 @@ def main():
 
         # 글자가 새지 않았는지 문서 전체로 한 번 더 검산한다
         if body_text("".join(doc.blocks)) != \
-           body_text("".join(b for pg in pages for b in pg["html"])):
+           body_text("".join(b for pg in page_html for b in pg)):
             raise SystemExit("본문 글자가 달라졌다 — 쪼개기가 잘못됐다. 파일은 건드리지 않았다.")
 
         after = pr.probe(out)
+        # 넘친 것처럼 재지는 쪽도 서식이 줄간(1.70)·간격(0.6배)을 줄이면 들어가는지 본다
+        tight = pr.probe(out, fs, min(lh, LH_MIN), gap=GAP_MIN)
+        squeezable = {q["page"] for q in tight["pages"]
+                      if q["usedPx"] <= q["availPx"] - SAFETY}
+        # 묶음을 넘겨 헐거워진 쪽은 서식이 줄간을 2.00 까지 늘려 95% 에 닿는지 본다
+        wide = pr.probe(out, fs, max(lh, LH_MAX))
+        stretchable = {q["page"] for q in wide["pages"] if q["fillPct"] >= BAND_LO * 100}
         note = f"  ·  본문 {fs:g}px / 줄간 {lh:g}"
         table(f"{os.path.basename(path)}  → 재배치", after["pages"], note)
 
@@ -696,7 +832,12 @@ def main():
             print(f"\n  쪽수 {before['pageCount']} → {after['pageCount']}")
 
         # 합격 기준 — 통과 못 하면 사람이 볼 자리를 짚어 준다
-        why = judge(after["pages"], fs)
+        why = judge(after["pages"], fs, squeezable, stretchable)
+        sq = [q["page"] for q in after["pages"]
+              if q["usedPx"] > q["availPx"] + EPS and q["page"] in squeezable]
+        if sq:
+            print(f"\n  ※ {', '.join(map(str, sq))}쪽은 묶음을 지키느라 꽉 찼다 — 서식의 채움 맞춤이 "
+                  f"줄간·쪽 간격을 줄여 받는다(화면·PDF 기준)")
         if why:
             print("\n  ✗ 불합격")
             for w in why:

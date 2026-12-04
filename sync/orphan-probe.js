@@ -49,7 +49,12 @@
     document.body.appendChild(pre);
   }
 
-  const go = () => (document.fonts ? document.fonts.ready.then(run) : run());
+  // 서식의 꼬리줄 당기기·채움 맞춤이 끝난 뒤(section.page 에 data-fill) 잰다.
+  // 맞춤이 없는 문서는 약 3초 뒤 그대로 잰다.
+  let tries = 0;
+  const settle = () => (document.querySelector('section.page[data-fill]') || ++tries > 90)
+    ? requestAnimationFrame(run) : setTimeout(settle, 33);
+  const go = () => (document.fonts ? document.fonts.ready.then(settle) : settle());
   if (document.readyState === 'complete') setTimeout(go, 400);
   else window.addEventListener('load', () => setTimeout(go, 400));
 })();

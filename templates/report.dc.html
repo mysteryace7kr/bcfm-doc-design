@@ -89,30 +89,30 @@
   h1{ margin:13px 0 0; font-size:25px; font-weight:700; letter-spacing:-0.03em;
       line-height:1.34; text-align:center; color:var(--ink-strong); text-wrap:balance; }
   .rule86{ margin:15px auto 0; width:86px; border-top:2px solid var(--ink-strong); }
-  h2{ margin:26px 0 11px; padding-bottom:6px; border-bottom:1px solid var(--rule-strong);
+  h2{ margin:calc(26px*var(--gap,1)) 0 calc(11px*var(--gap,1)); padding-bottom:6px; border-bottom:1px solid var(--rule-strong);
       font-size:17px; font-weight:700; letter-spacing:-0.02em; color:var(--ink-strong); }
   h3{ margin:20px 0 8px; font-size:15px; font-weight:700; letter-spacing:-0.02em; color:var(--ink-strong); }
 
   /* ── 개조식 기호 위계 (○ ▶ ※ ⇨ / 가.나.다.) ───── */
-  .o,.t,.n,.r,.k{ margin:0 0 .34em; word-break:keep-all; text-align:justify; orphans:2; widows:2; }
+  .o,.t,.n,.r,.k{ margin:0 0 calc(.34em*var(--gap,1)); word-break:keep-all; text-align:justify; orphans:2; widows:2; }
   .o{ padding-left:1.15em; text-indent:-1.15em; color:var(--ink); }
   .k{ padding-left:2.45em; text-indent:-1.25em; color:var(--ink); }
   .t{ padding-left:2.45em; text-indent:-1.25em; color:var(--ink-mid); font-size:calc(var(--body-fs,14px)*.94); }
   .n{ padding-left:2.45em; text-indent:-1.25em; color:var(--muted); font-size:calc(var(--body-fs,14px)*.88); }
-  .r{ margin-top:.5em; padding-left:1.3em; text-indent:-1.3em;
+  .r{ margin-top:calc(.5em*var(--gap,1)); padding-left:1.3em; text-indent:-1.3em;
       color:var(--ink-strong); font-weight:700; }
-  .lead{ margin:0 0 .7em; text-align:justify; word-break:keep-all; orphans:2; widows:2; }
+  .lead{ margin:0 0 calc(.7em*var(--gap,1)); text-align:justify; word-break:keep-all; orphans:2; widows:2; }
 
   /* ── 블록 ────────────────────────────────────────── */
-  .band{ margin:19px 0 4px; padding:11px 15px 12px; background:var(--band);
+  .band{ margin:calc(19px*var(--gap,1)) 0 4px; padding:calc(11px*var(--gap,1)) 15px calc(12px*var(--gap,1)); background:var(--band);
          border-top:1px solid var(--rule-soft); border-bottom:1px solid var(--rule-soft); }
-  .quote{ margin:.7em 0 1em; padding:11px 15px; background:var(--band);
+  .quote{ margin:calc(.7em*var(--gap,1)) 0 calc(1em*var(--gap,1)); padding:calc(11px*var(--gap,1)) 15px; background:var(--band);
           border-top:1px solid var(--rule-soft); border-bottom:1px solid var(--rule-soft);
           font-size:calc(var(--body-fs,14px)*.92); line-height:1.8; word-break:keep-all;
           text-align:justify; color:var(--ink-mid); }
   table{ width:100%; border-collapse:collapse; font-size:calc(var(--body-fs,14px)*.92);
-         line-height:1.7; color:var(--ink); margin:6px 0 4px; }
-  th,td{ padding:7px 10px; border:0.8px solid var(--rule); vertical-align:top; word-break:keep-all; }
+         line-height:1.7; color:var(--ink); margin:calc(6px*var(--gap,1)) 0 4px; }
+  th,td{ padding:calc(7px*var(--gap,1)) 10px; border:0.8px solid var(--rule); vertical-align:top; word-break:keep-all; }
   th{ background:var(--band); font-size:calc(var(--body-fs,14px)*.85); font-weight:700;
       text-align:left; color:var(--ink-mid); }
   td.num{ text-align:right; }
@@ -125,11 +125,29 @@
          border-top:0.6px solid var(--rule-hair); font-size:9.5px; letter-spacing:0.02em;
          color:var(--muted); }
   strong{ font-weight:700; color:var(--ink-strong); }
+
+  /* ── 쪽별 조판 — 채움 맞춤 (2026-12-04, Claude Design 11/4판에서 옮김) ──
+     속성 패널 「채움 맞춤」이 쪽마다 줄간(--body-lh)을 정해
+     section.page 의 인라인 style 에 직접 적는다(파일에는 남지 않는다).
+     doc-page 의 line-height 는 계산값으로 상속되므로, 쪽에서 var() 를 다시
+     풀어야 쪽별 값이 먹는다. 표 줄간은 쪽 줄간을 따라간다(1.85 → 1.70). */
+  .page{ position:relative; line-height:var(--body-lh,1.85); }
+  .page table{ line-height:calc(var(--body-lh,1.85) * 0.919); }
+  /* 채움률 배지 — 화면 전용. 인쇄·PDF 에는 나오지 않는다. 쪽 박스 밖으로
+     흐르지 않게 절대 위치다(.page 는 flex 라 일반 요소면 자리를 먹는다). */
+  doc-page[data-show-fill] .page[data-fill]::before{
+      content:attr(data-fill); position:absolute; top:7mm; right:20mm;
+      font-size:9.5px; letter-spacing:0.02em; line-height:1; color:var(--muted); }
+  doc-page[data-show-fill] .page[data-fill-state="low"]::before,
+  doc-page[data-show-fill] .page[data-fill-state="high"]::before,
+  doc-page[data-show-fill] .page[data-tail-left]::before,
+  doc-page[data-show-fill] .page[data-fill-state="over"]::before{ color:var(--ink-strong); font-weight:700; }
+  @media print{ doc-page .page[data-fill]::before{ content:none !important; display:none !important; } }
 </style>
 <script src="./doc-page.js"></script>
 </helmet>
 
-<doc-page size="a4" margin="0" style="--body-fs: {{ bodyFs }}px; --body-lh: {{ bodyLh }}">
+<doc-page size="a4" margin="0" ref="{{ docRef }}" style="--body-fs: {{ bodyFs }}px; --body-lh: {{ bodyLh }}">
 
 <section class="page">
  <div class="body">
@@ -175,12 +193,181 @@
 </doc-page>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props="{
+  &quot;fitMode&quot;: {&quot;editor&quot;: &quot;enum&quot;, &quot;options&quot;: [&quot;자동 97%&quot;, &quot;수동&quot;], &quot;default&quot;: &quot;자동 97%&quot;, &quot;tsType&quot;: &quot;string&quot;, &quot;section&quot;: &quot;조판&quot;},
   &quot;bodySize&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 14, &quot;min&quot;: 12.5, &quot;max&quot;: 15.5, &quot;step&quot;: 0.5, &quot;unit&quot;: &quot;px&quot;, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;조판&quot;},
-  &quot;lineSpacing&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 1.85, &quot;min&quot;: 1.7, &quot;max&quot;: 2.0, &quot;step&quot;: 0.05, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;조판&quot;}
+  &quot;lineSpacing&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 1.85, &quot;min&quot;: 1.7, &quot;max&quot;: 2.0, &quot;step&quot;: 0.05, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;조판&quot;},
+  &quot;showFill&quot;: {&quot;editor&quot;: &quot;boolean&quot;, &quot;default&quot;: true, &quot;tsType&quot;: &quot;boolean&quot;, &quot;section&quot;: &quot;조판&quot;},
+  &quot;p1Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;},
+  &quot;p2Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;},
+  &quot;p3Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;},
+  &quot;p4Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;},
+  &quot;p5Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;},
+  &quot;p6Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;},
+  &quot;p7Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;},
+  &quot;p8Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;},
+  &quot;p9Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;},
+  &quot;p10Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;}
 }">
+// 채움 맞춤 — 자동 97% / 수동. 적정 범위 95~98% (2026-12-04 사용자 결정).
+//  · 자동: 마지막 쪽을 뺀 쪽마다 줄간을 1.70~2.00(속성 패널 줄간 눈금과 같은
+//    범위) 안에서 찾아 채움 97% 에 맞춘다. 쪽 전체 자간은 건드리지 않는다.
+//    마지막 쪽은 기준이 없으므로 줄간 눈금값 그대로.
+//  · 꼬리줄 당기기(두 모드 공통): 마지막 줄이 한 글자·3글자 이하 한 단어인 문단만
+//    그 문단 자간을 -0.04em 까지 좁혀 꼬리를 윗줄로 올린다.
+//  · 수동: 줄간 눈금값 + 쪽별 가감(p1~p10, 11쪽부터는 0). 결과는 1.70~2.00 로 자른다.
+// 쪽 수는 세어서 맞춘다 — section.page 를 늘리고 줄여도 손볼 곳이 없다.
+// 값은 DOM 에만 적는다(파일에는 남지 않는다). 그래서 sync/fit.py 가 새기는
+// 문서 전체 조판값(bodySize·lineSpacing)과 부딪히지 않는다. fit.py 는
+// window.__DOC_NOAUTO 를 켜서 이 맞춤을 끄고 문서 전체 값으로 잰다.
 class Component extends DCLogic {
+  docRef = React.createRef();
+  LO = 1.70; HI = 2.00; TARGET = 0.97; BAND_LO = 0.95; BAND_HI = 0.98; GAPMIN = 0.6;
+  componentDidMount() {
+    const run = () => this.refit();
+    (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve())
+      .then(() => requestAnimationFrame(run));
+    this._t = setTimeout(run, 900);
+  }
+  componentWillUnmount() { clearTimeout(this._t); cancelAnimationFrame(this._raf); }
+  componentDidUpdate() {
+    // 원고를 고치면 쪽 내용이 바뀌므로 매번 다시 맞춘다. refit 은 setState 를
+    // 하지 않으므로 되돌아 호출되지 않는다.
+    cancelAnimationFrame(this._raf);
+    this._raf = requestAnimationFrame(() => this.refit());
+  }
+  auto() { return (this.props.fitMode ?? '자동 97%') !== '수동'; }
+  base() { return this.props.lineSpacing ?? 1.85; }
+  clamp(v) { return Math.min(this.HI, Math.max(this.LO, v)); }
+  measure(sec) {
+    const body = sec.querySelector(':scope > .body');
+    const last = body && body.lastElementChild;
+    if (!last) return 0;
+    const r = body.getBoundingClientRect();
+    if (!r.height) return 0;
+    const mb = parseFloat(getComputedStyle(last).marginBottom) || 0;
+    return (last.getBoundingClientRect().bottom + mb - r.top) / r.height;
+  }
+  pages() {
+    const root = this.docRef.current || document.querySelector('doc-page');
+    return root ? Array.from(root.querySelectorAll(':scope > section.page')) : [];
+  }
+  refit() {
+    if (typeof window !== 'undefined' && window.__DOC_NOAUTO) return;
+    const root = this.docRef.current || document.querySelector('doc-page');
+    const secs = this.pages();
+    if (!root || !secs.length) return;
+    if (this.props.showFill ?? true) root.setAttribute('data-show-fill', '');
+    else root.removeAttribute('data-show-fill');
+    const auto = this.auto(), n = secs.length;
+    secs.forEach((sec, i) => {
+      const setLh = v => sec.style.setProperty('--body-lh', String(v));
+      const setGap = v => sec.style.setProperty('--gap', String(v));
+      const last = i === n - 1;
+      let gap = 1;
+      setGap(1);
+      // 1) 꼬리줄 먼저 — 줄간과 무관하게 줄바꿈만 바꾸므로 쪽 맞춤보다 앞선다.
+      //    꼬리가 올라오면 한 줄이 줄어 쪽 맞춤에도 보탬이 된다.
+      const tails = this.pullTails(sec);
+      let lh;
+      if (!auto) {
+        lh = +this.clamp(this.base() + (this.props['p' + (i + 1) + 'Lh'] ?? 0)).toFixed(3);
+      } else if (last) {
+        lh = this.base();
+      } else {
+        // 2) 쪽별 줄간 — 97% 를 넘지 않는 가장 큰 줄간. 줄간은 줄바꿈을 바꾸지 않는다.
+        //    쪽 전체 자간은 건드리지 않는다(2026-12-04 제거 — 쪽 전체 줄바꿈을 다시
+        //    계산해 새 외톨이를 만든다). 1.70 에서도 넘치면 「넘침」으로 두고 쪽을 나눈다.
+        setLh(this.HI);
+        if (this.measure(sec) <= this.TARGET) lh = this.HI;   // 최대 줄간에도 헐겁다 — 원고 문제
+        else {
+          setLh(this.LO);
+          if (this.measure(sec) > this.TARGET) {
+            lh = this.LO;
+            // 묶음을 한 쪽에 지키느라 1.70 에서도 98% 를 넘으면, 줄바꿈을 건드리지 않는
+            // 세로 간격(문단 사이·표 칸 위아래·제목 위아래)만 0.6배까지 줄인다.
+            if (this.measure(sec) > this.BAND_HI) {
+              let lo = this.GAPMIN, hi = 1;
+              setGap(lo);
+              if (this.measure(sec) > this.TARGET) gap = lo;
+              else {
+                for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; setGap(m); if (this.measure(sec) > this.TARGET) hi = m; else lo = m; }
+                gap = Math.floor(lo * 100) / 100;
+              }
+            }
+          } else {
+            let lo = this.LO, hi = this.HI;
+            for (let k = 0; k < 14; k++) { const m = (lo + hi) / 2; setLh(m); if (this.measure(sec) > this.TARGET) hi = m; else lo = m; }
+            lh = Math.round(lo * 1000) / 1000;
+          }
+        }
+      }
+      setLh(lh); setGap(gap);
+      const f = this.measure(sec);
+      // 적정 95~98%. 마지막 쪽은 기준이 없으므로 넘침만 본다.
+      const state = f > 1.001 ? 'over' : last ? 'ok' : f < this.BAND_LO ? 'low' : f > this.BAND_HI + 0.0005 ? 'high' : 'ok';
+      sec.setAttribute('data-fill-state', state);
+      if (tails.left) sec.setAttribute('data-tail-left', String(tails.left));
+      else sec.removeAttribute('data-tail-left');
+      sec.setAttribute('data-fill',
+        '채움 ' + (f * 100).toFixed(1) + '%' +
+        (state === 'over' ? ' · 넘침' : state === 'low' ? ' · 95% 미만' : state === 'high' ? ' · 98% 초과' : '') +
+        (last ? ' · 마지막 쪽' : '') +
+        ' · 줄간 ' + Number(lh).toFixed(2) +
+        (gap < 1 ? ' · 간격 ' + gap.toFixed(2) : '') +
+        (tails.fixed ? ' · 꼬리줄 ' + tails.fixed + '곳 정리' : '') +
+        (tails.left ? ' · 외톨이 ' + tails.left + '곳 남음' : ''));
+    });
+  }
+  // ── 꼬리줄 당기기 ─────────────────────────────────────────────
+  // 두 줄 이상인 문단의 마지막 줄이 한 글자이거나 3글자 이하 한 단어면
+  // (STYLE.md 「줄바꿈」·orphan.sh 와 같은 판정) 그 문단 하나만 자간을
+  // -0.015em 에서 -0.04em 까지 0.005em 씩 좁혀 꼬리를 윗줄로 올린다.
+  // 끝까지 안 올라오면 원래대로 되돌린다. 원고 글자는 건드리지 않는다.
+  TAIL_SEL = '.o,.k,.t,.n,.r,.lead,.quote,td,th';
+  TAIL_STEPS = [-0.02, -0.025, -0.03, -0.035, -0.04];
+  lastLine(el) {
+    const nodes = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let nd; while ((nd = w.nextNode())) nodes.push(nd);
+    const r = document.createRange();
+    let top = null, text = '', multi = false;
+    for (let j = nodes.length - 1; j >= 0 && !multi; j--) {
+      const t = nodes[j].nodeValue;
+      for (let k = t.length - 1; k >= 0; k--) {
+        if (/\s/.test(t[k]) && top === null) continue;
+        r.setStart(nodes[j], k); r.setEnd(nodes[j], k + 1);
+        const bx = r.getBoundingClientRect();
+        if (!bx.height) continue;
+        if (top === null) top = bx.top;
+        else if (Math.abs(bx.top - top) >= 2) { multi = true; break; }
+        text = t[k] + text;
+      }
+    }
+    return { multi, text: text.trim() };
+  }
+  isTail(el) {
+    const { multi, text } = this.lastLine(el);
+    if (!multi) return false;
+    const chars = text.replace(/\s/g, '').length, words = text.split(/\s+/).filter(Boolean).length;
+    return chars === 1 || (words === 1 && chars <= 3);
+  }
+  pullTails(sec) {
+    let fixed = 0, left = 0;
+    sec.querySelectorAll('[data-tail]').forEach(el => { el.style.letterSpacing = ''; el.removeAttribute('data-tail'); });
+    sec.querySelectorAll(this.TAIL_SEL).forEach(el => {
+      if (!this.isTail(el)) return;
+      let ok = false;
+      for (const v of this.TAIL_STEPS) {
+        el.style.letterSpacing = v + 'em';
+        if (!this.isTail(el)) { ok = true; break; }
+      }
+      if (ok) { el.setAttribute('data-tail', el.style.letterSpacing); fixed++; }
+      else { el.style.letterSpacing = ''; left++; }
+    });
+    return { fixed, left };
+  }
   renderVals() {
     return {
+      docRef: this.docRef,
       bodyFs: this.props.bodySize ?? 14,
       bodyLh: this.props.lineSpacing ?? 1.85,
     };
