@@ -89,30 +89,30 @@
   h1{ margin:13px 0 0; font-size:25px; font-weight:700; letter-spacing:-0.03em;
       line-height:1.34; text-align:center; color:var(--ink-strong); text-wrap:balance; }
   .rule86{ margin:15px auto 0; width:86px; border-top:2px solid var(--ink-strong); }
-  h2{ margin:26px 0 11px; padding-bottom:6px; border-bottom:1px solid var(--rule-strong);
+  h2{ margin:calc(26px*var(--gap,1)) 0 calc(11px*var(--gap,1)); padding-bottom:6px; border-bottom:1px solid var(--rule-strong);
       font-size:17px; font-weight:700; letter-spacing:-0.02em; color:var(--ink-strong); }
   h3{ margin:20px 0 8px; font-size:15px; font-weight:700; letter-spacing:-0.02em; color:var(--ink-strong); }
 
   /* ── 개조식 기호 위계 (○ ▶ ※ ⇨ / 가.나.다.) ───── */
-  .o,.t,.n,.r,.k{ margin:0 0 .34em; word-break:keep-all; text-align:justify; orphans:2; widows:2; }
+  .o,.t,.n,.r,.k{ margin:0 0 calc(.34em*var(--gap,1)); word-break:keep-all; text-align:justify; orphans:2; widows:2; }
   .o{ padding-left:1.15em; text-indent:-1.15em; color:var(--ink); }
   .k{ padding-left:2.45em; text-indent:-1.25em; color:var(--ink); }
   .t{ padding-left:2.45em; text-indent:-1.25em; color:var(--ink-mid); font-size:calc(var(--body-fs,14px)*.94); }
   .n{ padding-left:2.45em; text-indent:-1.25em; color:var(--muted); font-size:calc(var(--body-fs,14px)*.88); }
-  .r{ margin-top:.5em; padding-left:1.3em; text-indent:-1.3em;
+  .r{ margin-top:calc(.5em*var(--gap,1)); padding-left:1.3em; text-indent:-1.3em;
       color:var(--ink-strong); font-weight:700; }
-  .lead{ margin:0 0 .7em; text-align:justify; word-break:keep-all; orphans:2; widows:2; }
+  .lead{ margin:0 0 calc(.7em*var(--gap,1)); text-align:justify; word-break:keep-all; orphans:2; widows:2; }
 
   /* ── 블록 ────────────────────────────────────────── */
-  .band{ margin:19px 0 4px; padding:11px 15px 12px; background:var(--band);
+  .band{ margin:calc(19px*var(--gap,1)) 0 4px; padding:calc(11px*var(--gap,1)) 15px calc(12px*var(--gap,1)); background:var(--band);
          border-top:1px solid var(--rule-soft); border-bottom:1px solid var(--rule-soft); }
-  .quote{ margin:.7em 0 1em; padding:11px 15px; background:var(--band);
+  .quote{ margin:calc(.7em*var(--gap,1)) 0 calc(1em*var(--gap,1)); padding:calc(11px*var(--gap,1)) 15px; background:var(--band);
           border-top:1px solid var(--rule-soft); border-bottom:1px solid var(--rule-soft);
           font-size:calc(var(--body-fs,14px)*.92); line-height:1.8; word-break:keep-all;
           text-align:justify; color:var(--ink-mid); }
   table{ width:100%; border-collapse:collapse; font-size:calc(var(--body-fs,14px)*.92);
-         line-height:1.7; color:var(--ink); margin:6px 0 4px; }
-  th,td{ padding:7px 10px; border:0.8px solid var(--rule); vertical-align:top; word-break:keep-all; }
+         line-height:1.7; color:var(--ink); margin:calc(6px*var(--gap,1)) 0 4px; }
+  th,td{ padding:calc(7px*var(--gap,1)) 10px; border:0.8px solid var(--rule); vertical-align:top; word-break:keep-all; }
   th{ background:var(--band); font-size:calc(var(--body-fs,14px)*.85); font-weight:700;
       text-align:left; color:var(--ink-mid); }
   td.num{ text-align:right; }
@@ -221,7 +221,7 @@
 // window.__DOC_NOAUTO 를 켜서 이 맞춤을 끄고 문서 전체 값으로 잰다.
 class Component extends DCLogic {
   docRef = React.createRef();
-  LO = 1.70; HI = 2.00; TARGET = 0.97; BAND_LO = 0.95; BAND_HI = 0.98;
+  LO = 1.70; HI = 2.00; TARGET = 0.97; BAND_LO = 0.95; BAND_HI = 0.98; GAPMIN = 0.6;
   componentDidMount() {
     const run = () => this.refit();
     (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve())
@@ -261,7 +261,10 @@ class Component extends DCLogic {
     const auto = this.auto(), n = secs.length;
     secs.forEach((sec, i) => {
       const setLh = v => sec.style.setProperty('--body-lh', String(v));
+      const setGap = v => sec.style.setProperty('--gap', String(v));
       const last = i === n - 1;
+      let gap = 1;
+      setGap(1);
       // 1) 꼬리줄 먼저 — 줄간과 무관하게 줄바꿈만 바꾸므로 쪽 맞춤보다 앞선다.
       //    꼬리가 올라오면 한 줄이 줄어 쪽 맞춤에도 보탬이 된다.
       const tails = this.pullTails(sec);
@@ -278,15 +281,27 @@ class Component extends DCLogic {
         if (this.measure(sec) <= this.TARGET) lh = this.HI;   // 최대 줄간에도 헐겁다 — 원고 문제
         else {
           setLh(this.LO);
-          if (this.measure(sec) > this.TARGET) lh = this.LO;
-          else {
+          if (this.measure(sec) > this.TARGET) {
+            lh = this.LO;
+            // 묶음을 한 쪽에 지키느라 1.70 에서도 98% 를 넘으면, 줄바꿈을 건드리지 않는
+            // 세로 간격(문단 사이·표 칸 위아래·제목 위아래)만 0.6배까지 줄인다.
+            if (this.measure(sec) > this.BAND_HI) {
+              let lo = this.GAPMIN, hi = 1;
+              setGap(lo);
+              if (this.measure(sec) > this.TARGET) gap = lo;
+              else {
+                for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; setGap(m); if (this.measure(sec) > this.TARGET) hi = m; else lo = m; }
+                gap = Math.floor(lo * 100) / 100;
+              }
+            }
+          } else {
             let lo = this.LO, hi = this.HI;
             for (let k = 0; k < 14; k++) { const m = (lo + hi) / 2; setLh(m); if (this.measure(sec) > this.TARGET) hi = m; else lo = m; }
             lh = Math.round(lo * 1000) / 1000;
           }
         }
       }
-      setLh(lh);
+      setLh(lh); setGap(gap);
       const f = this.measure(sec);
       // 적정 95~98%. 마지막 쪽은 기준이 없으므로 넘침만 본다.
       const state = f > 1.001 ? 'over' : last ? 'ok' : f < this.BAND_LO ? 'low' : f > this.BAND_HI + 0.0005 ? 'high' : 'ok';
@@ -298,6 +313,7 @@ class Component extends DCLogic {
         (state === 'over' ? ' · 넘침' : state === 'low' ? ' · 95% 미만' : state === 'high' ? ' · 98% 초과' : '') +
         (last ? ' · 마지막 쪽' : '') +
         ' · 줄간 ' + Number(lh).toFixed(2) +
+        (gap < 1 ? ' · 간격 ' + gap.toFixed(2) : '') +
         (tails.fixed ? ' · 꼬리줄 ' + tails.fixed + '곳 정리' : '') +
         (tails.left ? ' · 외톨이 ' + tails.left + '곳 남음' : ''));
     });
