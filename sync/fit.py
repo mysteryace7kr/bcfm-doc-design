@@ -230,6 +230,10 @@ class Prober:
         # 항상 같은 값이 나온다.
         html = re.sub(r'<link[^>]*fonts\.(?:googleapis|gstatic)\.com[^>]*>', "", html)
         tag = self.PRINT_GEOM + self.local_fonts()
+        # 서식의 「채움 맞춤」(자동 95%)을 끈다. 그 맞춤은 쪽마다 줄간을 따로
+        # 적는데, 여기서는 문서 전체 조판값 하나로 쪽을 나누고 판정해야 한다
+        # (STYLE.md 합격 기준). 맞춤은 그 뒤 화면·PDF 에서 92%→95% 를 다듬는다.
+        tag += "<script>window.__DOC_NOAUTO=true;</script>\n"
         if splits:
             tag += ("<script>window.__FIT_SPLITS=" + json.dumps(splits, ensure_ascii=False)
                     + ";</script>\n")

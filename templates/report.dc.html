@@ -125,11 +125,27 @@
          border-top:0.6px solid var(--rule-hair); font-size:9.5px; letter-spacing:0.02em;
          color:var(--muted); }
   strong{ font-weight:700; color:var(--ink-strong); }
+
+  /* ── 쪽별 조판 — 채움 맞춤 (2026-12-04, Claude Design 11/4판에서 옮김) ──
+     속성 패널 「채움 맞춤」이 쪽마다 줄간(--body-lh)·자간(--page-ls)을 정해
+     section.page 의 인라인 style 에 직접 적는다(파일에는 남지 않는다).
+     doc-page 의 line-height 는 계산값으로 상속되므로, 쪽에서 var() 를 다시
+     풀어야 쪽별 값이 먹는다. 표 줄간은 쪽 줄간을 따라간다(1.85 → 1.70). */
+  .page{ position:relative; line-height:var(--body-lh,1.85); letter-spacing:var(--page-ls,-0.015em); }
+  .page table{ line-height:calc(var(--body-lh,1.85) * 0.919); }
+  /* 채움률 배지 — 화면 전용. 인쇄·PDF 에는 나오지 않는다. 쪽 박스 밖으로
+     흐르지 않게 절대 위치다(.page 는 flex 라 일반 요소면 자리를 먹는다). */
+  doc-page[data-show-fill] .page[data-fill]::before{
+      content:attr(data-fill); position:absolute; top:7mm; right:20mm;
+      font-size:9.5px; letter-spacing:0.02em; line-height:1; color:var(--muted); }
+  doc-page[data-show-fill] .page[data-fill-state="low"]::before,
+  doc-page[data-show-fill] .page[data-fill-state="over"]::before{ color:var(--ink-strong); font-weight:700; }
+  @media print{ doc-page .page[data-fill]::before{ content:none !important; display:none !important; } }
 </style>
 <script src="./doc-page.js"></script>
 </helmet>
 
-<doc-page size="a4" margin="0" style="--body-fs: {{ bodyFs }}px; --body-lh: {{ bodyLh }}">
+<doc-page size="a4" margin="0" ref="{{ docRef }}" style="--body-fs: {{ bodyFs }}px; --body-lh: {{ bodyLh }}">
 
 <section class="page">
  <div class="body">
@@ -175,12 +191,119 @@
 </doc-page>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props="{
+  &quot;fitMode&quot;: {&quot;editor&quot;: &quot;enum&quot;, &quot;options&quot;: [&quot;자동 95%&quot;, &quot;수동&quot;], &quot;default&quot;: &quot;자동 95%&quot;, &quot;tsType&quot;: &quot;string&quot;, &quot;section&quot;: &quot;조판&quot;},
   &quot;bodySize&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 14, &quot;min&quot;: 12.5, &quot;max&quot;: 15.5, &quot;step&quot;: 0.5, &quot;unit&quot;: &quot;px&quot;, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;조판&quot;},
-  &quot;lineSpacing&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 1.85, &quot;min&quot;: 1.7, &quot;max&quot;: 2.0, &quot;step&quot;: 0.05, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;조판&quot;}
+  &quot;lineSpacing&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 1.85, &quot;min&quot;: 1.7, &quot;max&quot;: 2.0, &quot;step&quot;: 0.05, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;조판&quot;},
+  &quot;showFill&quot;: {&quot;editor&quot;: &quot;boolean&quot;, &quot;default&quot;: true, &quot;tsType&quot;: &quot;boolean&quot;, &quot;section&quot;: &quot;조판&quot;},
+  &quot;p1Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;},
+  &quot;p2Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;},
+  &quot;p3Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;},
+  &quot;p4Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;},
+  &quot;p5Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;},
+  &quot;p6Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;},
+  &quot;p7Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;},
+  &quot;p8Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;},
+  &quot;p9Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;},
+  &quot;p10Lh&quot;: {&quot;editor&quot;: &quot;range&quot;, &quot;default&quot;: 0, &quot;min&quot;: -0.15, &quot;max&quot;: 0.15, &quot;step&quot;: 0.01, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;쪽별 줄간 가감 (수동 모드)&quot;}
 }">
+// 채움 맞춤 — 자동 95% / 수동.
+//  · 자동: 마지막 쪽을 뺀 쪽마다 줄간을 1.70~2.00(속성 패널 줄간 눈금과 같은
+//    범위) 안에서 찾아 채움 95% 에 맞춘다. 줄간 1.70 에서도 넘치면 그때만
+//    자간을 -0.05em 까지 좁힌다. 마지막 쪽은 기준이 없으므로 줄간 눈금값 그대로.
+//  · 수동: 줄간 눈금값 + 쪽별 가감(p1~p10, 11쪽부터는 0). 결과는 1.70~2.00 로 자른다.
+// 쪽 수는 세어서 맞춘다 — section.page 를 늘리고 줄여도 손볼 곳이 없다.
+// 값은 DOM 에만 적는다(파일에는 남지 않는다). 그래서 sync/fit.py 가 새기는
+// 문서 전체 조판값(bodySize·lineSpacing)과 부딪히지 않는다. fit.py·measure 는
+// window.__DOC_NOAUTO 를 켜서 이 맞춤을 끄고 문서 전체 값으로 잰다.
 class Component extends DCLogic {
+  docRef = React.createRef();
+  LO = 1.70; HI = 2.00; TARGET = 0.95; PASS = 0.92; LS0 = -0.015; LSMIN = -0.05;
+  componentDidMount() {
+    const run = () => this.refit();
+    (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve())
+      .then(() => requestAnimationFrame(run));
+    this._t = setTimeout(run, 900);
+  }
+  componentWillUnmount() { clearTimeout(this._t); cancelAnimationFrame(this._raf); }
+  componentDidUpdate() {
+    // 원고를 고치면 쪽 내용이 바뀌므로 매번 다시 맞춘다. refit 은 setState 를
+    // 하지 않으므로 되돌아 호출되지 않는다.
+    cancelAnimationFrame(this._raf);
+    this._raf = requestAnimationFrame(() => this.refit());
+  }
+  auto() { return (this.props.fitMode ?? '자동 95%') !== '수동'; }
+  base() { return this.props.lineSpacing ?? 1.85; }
+  clamp(v) { return Math.min(this.HI, Math.max(this.LO, v)); }
+  measure(sec) {
+    const body = sec.querySelector(':scope > .body');
+    const last = body && body.lastElementChild;
+    if (!last) return 0;
+    const r = body.getBoundingClientRect();
+    if (!r.height) return 0;
+    const mb = parseFloat(getComputedStyle(last).marginBottom) || 0;
+    return (last.getBoundingClientRect().bottom + mb - r.top) / r.height;
+  }
+  pages() {
+    const root = this.docRef.current || document.querySelector('doc-page');
+    return root ? Array.from(root.querySelectorAll(':scope > section.page')) : [];
+  }
+  refit() {
+    if (typeof window !== 'undefined' && window.__DOC_NOAUTO) return;
+    const root = this.docRef.current || document.querySelector('doc-page');
+    const secs = this.pages();
+    if (!root || !secs.length) return;
+    if (this.props.showFill ?? true) root.setAttribute('data-show-fill', '');
+    else root.removeAttribute('data-show-fill');
+    const auto = this.auto(), n = secs.length;
+    secs.forEach((sec, i) => {
+      const setLh = v => sec.style.setProperty('--body-lh', String(v));
+      const setLs = v => sec.style.setProperty('--page-ls', v + 'em');
+      const last = i === n - 1;
+      let lh, ls = this.LS0;
+      setLs(this.LS0);
+      if (!auto) {
+        lh = +this.clamp(this.base() + (this.props['p' + (i + 1) + 'Lh'] ?? 0)).toFixed(3);
+      } else if (last) {
+        lh = this.base();
+      } else {
+        setLh(this.HI);
+        if (this.measure(sec) <= this.TARGET) lh = this.HI;   // 최대 줄간에도 헐겁다 — 원고 문제
+        else {
+          setLh(this.LO);
+          if (this.measure(sec) > this.TARGET) {
+            lh = this.LO;
+            // 최소 줄간에서도 넘칠 때만 자간을 좁힌다(마지막 수단)
+            if (this.measure(sec) > 0.99) {
+              let lo = this.LSMIN, hi = this.LS0;
+              setLs(this.LSMIN);
+              if (this.measure(sec) > 0.99) ls = this.LSMIN;
+              else {
+                for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; setLs(m); if (this.measure(sec) > 0.99) hi = m; else lo = m; }
+                ls = Math.round(lo * 1000) / 1000;
+              }
+            }
+          } else {
+            let lo = this.LO, hi = this.HI;
+            for (let k = 0; k < 14; k++) { const m = (lo + hi) / 2; setLh(m); if (this.measure(sec) > this.TARGET) hi = m; else lo = m; }
+            lh = Math.round(lo * 1000) / 1000;
+          }
+        }
+      }
+      setLh(lh); setLs(ls);
+      const f = this.measure(sec);
+      const state = f > 1.001 ? 'over' : (!last && f < this.PASS ? 'low' : 'ok');
+      sec.setAttribute('data-fill-state', state);
+      sec.setAttribute('data-fill',
+        '채움 ' + (f * 100).toFixed(1) + '%' +
+        (state === 'over' ? ' · 넘침' : state === 'low' ? ' · 92% 미만' : '') +
+        (last ? ' · 마지막 쪽' : '') +
+        ' · 줄간 ' + Number(lh).toFixed(2) +
+        (Math.abs(ls - this.LS0) > 0.0005 ? ' · 자간 ' + Number(ls).toFixed(3) + 'em' : ''));
+    });
+  }
   renderVals() {
     return {
+      docRef: this.docRef,
       bodyFs: this.props.bodySize ?? 14,
       bodyLh: this.props.lineSpacing ?? 1.85,
     };
