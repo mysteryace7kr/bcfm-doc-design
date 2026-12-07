@@ -118,6 +118,19 @@
   td.num{ text-align:right; }
   thead th{ text-align:center; }
 
+  /* ── 그림·사진 (2026-12-07) ──────────────────────────
+     <figure class="fig"> 하나가 블록 하나다. 쪽 경계에서 쪼개지 않고 통째로
+     넘긴다(fit.sh). 관련 문단 바로 뒤에 두고, 아래에 캡션을 단다.
+     높이는 기본 80mm 까지 — 그림마다 style="--fig-h:60mm" 로 줄이거나 늘린다.
+     두 장을 나란히 놓을 때는 class="fig two". */
+  .fig{ margin:calc(10px*var(--gap,1)) 0 calc(12px*var(--gap,1)); text-align:center; break-inside:avoid; }
+  .fig img{ display:inline-block; max-width:100%; max-height:var(--fig-h,80mm);
+            width:auto; height:auto; vertical-align:top; border:0.6px solid var(--rule-hair); }
+  .fig.two img{ max-width:calc(50% - 2.5mm); }
+  .fig.two img + img{ margin-left:5mm; }
+  .fig figcaption{ margin-top:6px; font-size:calc(var(--body-fs,14px)*.85); line-height:1.5;
+                   color:var(--ink-soft); text-align:center; word-break:keep-all; }
+
   /* ── 푸터 — .page 안 맨 아래. 쪽마다 하나씩 직접 넣는다 ──────────
      slot="footer" 를 쓰지 않는다. 그건 흐름 문서용이고 고정 쪽과 혼용이
      금지되어 있다. 오른쪽은 1 / N 쪽 번호 — 쪽을 늘리면 N 도 고친다. */
@@ -227,8 +240,22 @@ class Component extends DCLogic {
     (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve())
       .then(() => requestAnimationFrame(run));
     this._t = setTimeout(run, 900);
+    // 그림은 늦게 뜬다. 뜰 때마다 쪽 높이가 바뀌므로 다시 맞춘다(load 는 버블링되지
+    // 않아 캡처 단계에서 받는다). rAF 가 아니라 타이머다 — 헤드리스 크롬에서는 rAF 가
+    // 안 불려 측정 도구가 그림 뜬 뒤의 쪽을 못 본다.
+    this._onImg = e => {
+      if (!e.target || e.target.tagName !== 'IMG') return;
+      clearTimeout(this._ti);
+      this._ti = setTimeout(() => this.refit(), 30);
+    };
+    document.addEventListener('load', this._onImg, true);
+    document.addEventListener('error', this._onImg, true);
   }
-  componentWillUnmount() { clearTimeout(this._t); cancelAnimationFrame(this._raf); }
+  componentWillUnmount() {
+    clearTimeout(this._t); clearTimeout(this._ti); cancelAnimationFrame(this._raf);
+    document.removeEventListener('load', this._onImg, true);
+    document.removeEventListener('error', this._onImg, true);
+  }
   componentDidUpdate() {
     // 원고를 고치면 쪽 내용이 바뀌므로 매번 다시 맞춘다. refit 은 setState 를
     // 하지 않으므로 되돌아 호출되지 않는다.

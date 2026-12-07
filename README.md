@@ -69,7 +69,7 @@ DOM 으로 쪽 경계를 알 수 있으므로 PDF 를 뽑지 않고 바로 잰�
 기준은 `STYLE.md` 「합격 기준」.
 
 ```bash
-./sync/fit.sh     내문서.dc.html   # 채움을 맞추고 합격·불합격 판정
+./sync/fit.sh     내문서.dc.html   # 채움을 맞추고 합격·불합격 판정 (--pages=N 쪽 수 목표)
 ./sync/measure.sh 내문서.dc.html   # 쪽별 채움률
 ./sync/orphan.sh  내문서.dc.html   # 외톨이 줄 (마지막 줄에 한 단어·한 글자)
 ./sync/topdf.sh   내문서.dc.html   # 확인용 PDF
@@ -130,7 +130,6 @@ sync/
   measure.sh        쪽별 채움률 측정 (헤드리스 크롬)
   orphan.sh         외톨이 줄 검사 (헤드리스 크롬 + Range)
   topdf.sh          확인용 PDF (주입 없음)
-  fontcache.sh      측정용 글꼴 내려받기
   README.md         동기화 절차
 ```
 

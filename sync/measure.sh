@@ -38,10 +38,15 @@ done
 
 for t in "${targets[@]}"; do
   name="$(basename "$t")"
-  python3 - "$t" "$WORK/$name" <<'PY'
+  python3 - "$t" "$WORK/$name" "$SRC/sync" <<'PY'
 import sys
 src, dst = sys.argv[1], sys.argv[2]
 html = open(src, encoding="utf-8").read()
+# 그림은 문서 폴더 기준 상대 경로다 — 임시 폴더에 이어 두지 않으면 높이 0 으로 잰다
+import os
+sys.path.insert(0, sys.argv[3])
+from fit import link_assets
+html, _ = link_assets(html, os.path.dirname(src), os.path.dirname(dst))
 # 화면의 .page 는 시트 폭을 따라가지만 인쇄에서는 210×297mm 로 못박힌다.
 # 창 크기에 따라 줄바꿈이 달라지지 않도록 재는 동안 인쇄 크기로 고정한다.
 tag = ('<style>doc-page > section.page{width:210mm!important;'

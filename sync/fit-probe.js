@@ -179,15 +179,31 @@
     const body = el.querySelector('tbody');
     if (!body) return null;
     const rows = [...body.rows];
-    if (rows.length < 2) return null;
+    if (rows.length < 4) return fail('행이 너무 적다(' + rows.length + '행)');
+
+    /* 세로 병합(rowspan)이 걸친 자리에서는 자르지 않는다. 자르면 뒷조각의 칸이
+     * 하나씩 밀려 표가 깨진다. cleanAt[i] = i 번째 행 앞에서 잘라도 되는가 */
+    const cleanAt = [];
+    let reach = 0;
+    for (let i = 0; i < rows.length; i++) {
+      cleanAt[i] = reach <= i;
+      for (const c of rows[i].cells) reach = Math.max(reach, i + (c.rowSpan || 1));
+    }
 
     const top = el.getBoundingClientRect().top;
     const limit = top + maxPx;
     let k = 0;
     for (let i = 0; i < rows.length; i++) {
-      if (rows[i].getBoundingClientRect().bottom <= limit) k = i + 1; else break;
+      if (rows[i].getBoundingClientRect().bottom <= limit) {
+        if (cleanAt[i + 1] !== false) k = i + 1;
+      } else break;
     }
-    if (k < 1 || k >= rows.length) return null;
+    /* 앞뒤 조각에 각각 두 행은 남긴다 — 한 행만 넘어가면 그 쪽이 표 꼬리만 덩그러니 */
+    while (k > 0 && rows.length - k < 2) {
+      k--;
+      while (k > 0 && !cleanAt[k]) k--;
+    }
+    if (k < 2) return fail('두 행씩 남기며 자를 자리가 없다');
 
     const a = el.cloneNode(true);
     const b = el.cloneNode(true);
@@ -199,8 +215,8 @@
     return [a.outerHTML, b.outerHTML];
   }
 
-  /* 쪼개지 않는 것 — 제목·요약밴드·짧은 마무리 줄 */
-  const NO_SPLIT_TAGS = ['H1', 'H2', 'H3', 'H4'];
+  /* 쪼개지 않는 것 — 제목·요약밴드·짧은 마무리 줄·그림 */
+  const NO_SPLIT_TAGS = ['H1', 'H2', 'H3', 'H4', 'FIGURE'];
   const NO_SPLIT_CLS = ['kicker', 'rule86', 'band', 'r', 'n'];
 
   function splitAll(kids, lh) {
@@ -275,13 +291,27 @@
     return Promise.race([all, cap]);
   }
 
+  /* 그림이 다 뜰 때까지 기다린다. 덜 뜬 그림은 높이 0 으로 잡혀 쪽이 넘친다. */
+  function imagesSettled() {
+    const left = [...document.images].filter(function (im) { return !im.complete; });
+    if (!left.length) return Promise.resolve();
+    const each = left.map(function (im) {
+      return new Promise(function (r) {
+        im.addEventListener('load', r, { once: true });
+        im.addEventListener('error', r, { once: true });
+      });
+    });
+    const cap = new Promise(function (r) { setTimeout(r, 6000); });
+    return Promise.race([Promise.all(each), cap]);
+  }
+
   /* <x-dc> 컴파일 → doc-page 업그레이드 → 슬롯 배치까지가 비동기다.
    * 지면이 실제로 잡히고 글꼴이 앉을 때까지 기다린다. */
   let tries = 0;
   function poll() {
     const pg = document.querySelector('doc-page > section.page');
     if (pg && pg.querySelector('.body') && pg.getBoundingClientRect().height > 0) {
-      return fontsSettled().then(emit, emit);
+      return fontsSettled().then(imagesSettled).then(emit, emit);
     }
     if (++tries > 150) return emit(); // 약 5초 — 실패해도 이유를 남긴다
     setTimeout(poll, 33);

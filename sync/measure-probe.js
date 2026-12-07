@@ -29,6 +29,8 @@
         leftPx: +(br.height - used).toFixed(1),
         leftMm: +((br.height - used) / MM).toFixed(0),
         lineHeightPx: +plh.toFixed(2),
+        lineRatio: +(plh / fs).toFixed(2),
+        gap: +(parseFloat(p.style.getPropertyValue('--gap')) || 1).toFixed(2),
         usedLines: +(used / plh).toFixed(1),
         overflow: used > br.height + 0.5,
       };
@@ -55,6 +57,8 @@
 
   /* <x-dc> 컴파일 → doc-page 업그레이드 → 슬롯 배치까지가 비동기라
    * rAF 두 번으로는 이른 경우가 있다. 지면이 실제로 잡힐 때까지 폴링한다. */
+  /* requestAnimationFrame 은 쓰지 않는다 — 맥 헤드리스 크롬에서는 화면 갱신 신호가 없어
+   * 영영 불리지 않는다(2026-12-07 확인, 이 때문에 결과 없이 「측정 실패」가 났다). */
   let tries = 0;
   function poll() {
     const ready =
@@ -67,7 +71,9 @@
       // 서식의 「채움 맞춤」(자동 95%)이 쪽별 줄간을 다 적을 때까지 기다린다
       // (data-fill 이 붙는다). 맞춤이 없는 문서는 약 2초 뒤 그대로 잰다.
       const fitted = document.querySelector('doc-page > section.page[data-fill]');
-      if (box.height > 0 && (fitted || tries > 60)) return requestAnimationFrame(emit);
+      // 그림이 다 떠야 높이가 맞다. 서식은 그림이 뜰 때마다 다시 맞추므로 조금 뒤에 잰다.
+      const imgs = [...document.images].every(im => im.complete) || tries > 120;
+      if (box.height > 0 && (fitted || tries > 60) && imgs) return setTimeout(emit, 80);
     }
     if (++tries > 150) return emit(); // 약 5초 — 실패해도 이유를 남긴다
     setTimeout(poll, 33);

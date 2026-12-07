@@ -19,7 +19,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fit import CHROME, Prober  # noqa: E402
+from fit import CHROME, Prober, link_assets  # noqa: E402
 
 
 def main():
@@ -34,6 +34,8 @@ def main():
     try:
         html = Path(src).read_text(encoding="utf-8")
         html = re.sub(r'<link[^>]*fonts\.(?:googleapis|gstatic)\.com[^>]*>', "", html)
+        # 그림은 문서 폴더 기준 상대 경로다 — 임시 폴더에 이어 두지 않으면 PDF 에서 빠진다
+        html, _ = link_assets(html, os.path.dirname(src), pr.work)
         # 용지는 주입하지 않는다. 고정 쪽(section.page)에서는 doc-page.js 가
         # @page 에 size: 210mm 297mm 를 직접 쓰므로(doc-page.js:559-565),
         # 주입하면 도구가 서식을 대신 고쳐 주는 셈이 되어 서식의 결함을 숨긴다.

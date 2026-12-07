@@ -14,6 +14,13 @@ measure.sh 는 재기만 한다. 이쪽은 실제로 고친다 — .body 안의 
 쪽은 98% 까지만 채운다(서식의 채움 맞춤 적정 범위 95~98% 의 위끝). 그다음
 묶음 유지(keep_units)가 쪽 경계에 걸린 묶음을 한 쪽으로 모은다.
     --no-keep   묶음 유지를 끈다
+    --pages=N   쪽 수 목표. N 쪽 안에 들도록 본문크기·줄간을 함께 맞춘다(13px 아래로는
+                줄이지 않는다). 못 맞추면 몇 줄을 줄여야 하는지 알리고 불합격을 준다 —
+                원고 줄이기는 사람이 승인한 뒤에만 한다(STYLE.md 「쪽 수를 정해 주면」)
+
+짧은 표(머리행 뺀 8행 이하)는 쪽 경계에서 나누지 않고 통째로 넘긴다(2026-12-07
+사용자 결정). 그림(figure)도 나누지 않는다. 지난번에 나눈 표 조각이 나란히 남아
+있으면 처음에 다시 합친 뒤 나눈다 — 여러 번 돌려도 머리행이 중간에 찍히지 않는다.
 """
 import html as htmlmod
 import json
@@ -26,6 +33,8 @@ import subprocess
 import sys
 import tempfile
 import threading
+import hashlib
+import urllib.parse
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 EPS = 0.5          # 반올림 오차 여유(px)
@@ -38,6 +47,10 @@ LH_MIN = 1.70
 GAP_MIN = 0.6
 LH_MAX = 2.00
 BAND_LO = 0.95
+# 이 행 수 이하인 표는 쪽 경계에서 나누지 않고 통째로 다음 쪽으로 넘긴다(머리행 제외).
+# 한 쪽보다 큰 표만은 예외로 나눈다. 2026-12-07 사용자 결정(「표가 잘려서 다음 페이지로
+# 넘어가지 않게」 — 2026-08 두 번, 10-23 한 번).
+SHORT_TABLE_ROWS = 8
 
 
 def cap(avail):
@@ -185,11 +198,55 @@ class Doc:
         return self.head + "\n" + "".join(parts) + self.after_secs + self.tail
 
 
+# ── 그림 경로 ───────────────────────────────────────────────────────────
+ASSET_RE = re.compile(r'(<(?:img|source)\b[^>]*?\bsrc\s*=\s*)(["\'])(.*?)\2', re.I | re.S)
+
+
+def link_assets(html, src_dir, work):
+    """문서가 상대 경로로 부르는 그림을 측정용 작업 폴더에 잇는다.
+
+    측정·PDF 는 문서 사본을 임시 폴더에서 띄운다. 그대로 두면 그림이 안 떠서
+    높이 0 으로 재고(실제로는 쪽이 넘친다), PDF 에도 빠진다. 그림마다 임시 이름으로
+    바꿔 심볼릭 링크를 걸고, {임시 이름: 원래 경로} 를 돌려준다 — fit.py 는 파일에
+    쓰기 전에 이 표로 되돌린다."""
+    back = {}
+
+    def sub(m):
+        url = m.group(3).strip()
+        if not url or re.match(r"(?i)^(?:[a-z][a-z0-9+.-]*:|//|#)", url):
+            return m.group(0)
+        path = url.split("#")[0].split("?")[0]
+        for c in (path, urllib.parse.unquote(path)):
+            full = c if os.path.isabs(c) else os.path.join(src_dir, c)
+            if os.path.isfile(full):
+                break
+        else:
+            return m.group(0)
+        full = os.path.abspath(full)
+        token = "__fa_" + hashlib.sha1(full.encode()).hexdigest()[:12] + \
+                os.path.splitext(full)[1].lower()
+        link = os.path.join(work, token)
+        if not os.path.lexists(link):
+            os.symlink(full, link)
+        back[token] = url
+        return f'{m.group(1)}"{token}"'
+
+    return ASSET_RE.sub(sub, html), back
+
+
+def restore_assets(html, back):
+    for token, url in back.items():
+        html = html.replace(f'"{token}"', f'"{url}"')
+    return html
+
+
 # ── 헤드리스 크롬으로 재기 ───────────────────────────────────────────────
 class Prober:
     def __init__(self, repo):
         self.repo = repo
         self.work = tempfile.mkdtemp(prefix="fit-")
+        self.asset_dir = None     # 문서가 있는 폴더 — 그림의 상대 경로 기준
+        self.asset_back = {}      # 임시 이름 → 원래 경로
         # 저장소는 runtime/ 에, 스킬 폴더 사본은 components/ 에 런타임을 둔다.
         for f in ("doc-page.js", "support.js"):
             for d in ("runtime", "components"):
@@ -246,6 +303,9 @@ class Prober:
         # 로컬 TTF 를 물린다 — 같은 서체이므로 자폭이 같고, 오프라인에서도
         # 항상 같은 값이 나온다.
         html = re.sub(r'<link[^>]*fonts\.(?:googleapis|gstatic)\.com[^>]*>', "", html)
+        if self.asset_dir:
+            html, back = link_assets(html, self.asset_dir, self.work)
+            self.asset_back.update(back)
         tag = self.PRINT_GEOM + self.local_fonts()
         # 서식의 「채움 맞춤」(자동 95%)을 끈다. 그 맞춤은 쪽마다 줄간을 따로
         # 적는데, 여기서는 문서 전체 조판값 하나로 쪽을 나누고 판정해야 한다
@@ -329,6 +389,12 @@ def _norm(t):
     return re.sub(r"\s+", "", t or "")
 
 
+# 브라우저가 <x-dc> 를 컴파일하며 요소마다 붙이는 표시. 쪼갠 조각은 브라우저의
+# outerHTML 이라 이것이 묻어 나와 파일에 남았고(회차마다 번호가 달라 같은 표의
+# 조각끼리도 달라 보였다), 원고에는 없는 것이므로 걷어 낸다.
+DC_TPL = re.compile(r'\s+data-dc-tpl="[^"]*"')
+
+
 def strip_tags(h):
     return re.sub(r"<[^>]+>", " ", h or "")
 
@@ -354,6 +420,22 @@ def text_kept(orig_html, r):
             return False
         b = b[len(head):]
     return a + b == _norm(strip_tags(orig_html))
+
+
+def table_rows(html):
+    """머리행(thead)을 뺀 표의 행 수."""
+    body = re.sub(r"<thead\b.*?</thead>", "", html, flags=re.S | re.I)
+    return len(re.findall(r"<tr\b", body, flags=re.I))
+
+
+def keep_whole(b, html, avail):
+    """쪽 경계에서 나누지 않고 통째로 넘길 블록인가 — 짧은 표·그림.
+    한 쪽보다 큰 것은 넘겨도 안 들어가므로 예외다."""
+    if b["h"] > cap(avail):
+        return False
+    if b["tag"] == "FIGURE":
+        return True
+    return b["tag"] == "TABLE" and table_rows(html) <= SHORT_TABLE_ROWS
 
 
 def refit(pr, doc, blocks_html, fs, lh, avail, rounds=6, quiet=False):
@@ -397,7 +479,7 @@ def refit(pr, doc, blocks_html, fs, lh, avail, rounds=6, quiet=False):
                 bad += 1
                 continue
             lead = re.match(r"\s*", blocks_html[i]).group(0)
-            a_html, b_html = lead + r["a"], lead + r["b"]
+            a_html, b_html = lead + DC_TPL.sub("", r["a"]), lead + DC_TPL.sub("", r["b"])
             pair_of[(a_html, b_html)] = blocks_html[i]
             blocks_html[i:i + 1] = [a_html, b_html]
             made += 1
@@ -434,7 +516,8 @@ def refit(pr, doc, blocks_html, fs, lh, avail, rounds=6, quiet=False):
             tgt = flat[j]
             gap = cap(avail) - used - consumed - max(mb, tgt["mt"])
             if (gap >= MIN_GAP and tgt["h"] > gap and not tgt["break"]
-                    and blocks_html[j] not in refused):
+                    and blocks_html[j] not in refused
+                    and not keep_whole(tgt, blocks_html[j], avail)):
                 req.append({"index": j, "maxPx": round(gap, 1)})
         if not req:
             break
@@ -472,6 +555,39 @@ def refit(pr, doc, blocks_html, fs, lh, avail, rounds=6, quiet=False):
     return blocks_html, made
 
 
+# ── 지난 회차의 표 조각 다시 합치기 ──────────────────────────────────────
+# fit.sh 를 한 번 돌린 문서를 다시 돌리면, 지난번에 나눈 표 두 조각이 같은 쪽에
+# 나란히 앉아 머리행이 표 중간에 한 번 더 찍혔다(2026-12-04 반박 의견서). 나누기
+# 전에 그런 조각을 합쳐 원래 표로 돌린 뒤 이번 조판에 맞게 다시 나눈다.
+def _table_parts(h):
+    t = DC_TPL.sub("", h.strip())
+    if not (t.lower().startswith("<table") and t.lower().endswith("</table>")):
+        return None
+    m_open = re.match(r"<table\b[^>]*>", t, re.I)
+    m_head = re.search(r"<thead\b.*?</thead>", t, re.I | re.S)
+    if not m_open or not m_head or len(re.findall(r"<tbody\b", t, re.I)) != 1:
+        return None
+    # 브라우저는 style="width:18%" 를 "width:18%;" 로 고쳐 쓴다 — 세미콜론 차이는 따지지 않는다
+    return tuple(_norm(x).replace(';"', '"') for x in (m_open.group(0), m_head.group(0)))
+
+
+def rejoin_tables(blocks):
+    out, n = [], 0
+    for h in blocks:
+        if out:
+            pa, pb = _table_parts(out[-1]), _table_parts(h)
+            if pa and pb and pa == pb:
+                a = out[-1]
+                cut = a.lower().rfind("</tbody>")
+                mb = re.search(r"<tbody\b[^>]*>(.*)</tbody>", h, re.I | re.S)
+                if cut >= 0 and mb:
+                    out[-1] = DC_TPL.sub("", a[:cut] + mb.group(1) + a[cut:])
+                    n += 1
+                    continue
+        out.append(h)
+    return out, n
+
+
 # ── 묶음 유지 ───────────────────────────────────────────────────────────
 # 맥락상 이어지는 것은 한 쪽에 둔다(2026-12-04 사용자 결정). 묶음은 부모 블록
 # (○ 항목·번호 문단·표제)과 그 뒤에 딸린 블록(▶ · 가.나. · ①② · ※ · ⇨ · 인용)이다.
@@ -488,8 +604,9 @@ def is_child(b, prev):
     cls = set((b.get("cls") or "").split())
     if cls & CHILD_CLS:
         return True
-    # 「○ 확인된 사실」 같은 표제성 ○ 바로 뒤의 표는 그 ○ 에 딸린다
-    return b.get("tag") == "TABLE" and prev is not None and "o" in (prev.get("cls") or "").split()
+    # 「○ 확인된 사실」 같은 표제성 ○ 바로 뒤의 표·그림은 그 ○ 에 딸린다
+    return (b.get("tag") in ("TABLE", "FIGURE") and prev is not None
+            and "o" in (prev.get("cls") or "").split())
 
 
 def stack(bs, key="N"):
@@ -551,11 +668,17 @@ def keep_units(pr, doc, page_html, fs, lh, avail, quiet=False):
                 pages[p + 1] = nxt[len(pull):]
                 moves.append(f"{p + 2}쪽 첫머리 {len(pull)}블록 → {p + 1}쪽으로 끌어올림")
                 changed = True
-            elif (len(tail) <= 2 or len(on_cur) == 1) and head_at > 0 \
-                    and stack(cur[:head_at]) / avail >= min_keep:
-                pages[p] = cur[:head_at]
-                pages[p + 1] = on_cur + nxt
-                moves.append(f"{p + 1}쪽 바닥 묶음 {len(on_cur)}블록 → {p + 2}쪽으로 넘김")
+            elif (len(tail) <= 2 or len(on_cur) == 1) and head_at > 0:
+                # 묶음 바로 위가 제목(h2·h3)이면 제목도 함께 넘긴다 — 제목만 쪽 바닥에
+                # 홀로 남기지 않는다(2026-08 두 번 지적, 12-07 시험으로 확인해 고침)
+                cut = head_at
+                while cut > 0 and keep_with_next(cur[cut - 1]):
+                    cut -= 1
+                if cut == 0 or stack(cur[:cut]) / avail < min_keep:
+                    continue
+                pages[p] = cur[:cut]
+                pages[p + 1] = cur[cut:] + nxt
+                moves.append(f"{p + 1}쪽 바닥 묶음 {len(cur) - cut}블록 → {p + 2}쪽으로 넘김")
                 changed = True
             else:
                 continue
@@ -624,7 +747,9 @@ def _range(html, key, fallback):
 
     서식마다 허용 범위가 다르고(formal 은 12.0~15.0px), 앞으로 바뀔 수도 있다.
     코드에 베껴 두면 어긋나므로 문서에서 읽는다."""
-    m = re.search(key + r"&quot;:\s*\{[^}]*?&quot;min&quot;:\s*([\d.]+)[^}]*?"
+    # key 는 이미 &quot; 로 끝난다(예: &quot;bodySize&quot;). 여기에 &quot; 를 또
+    # 붙이면 영영 안 맞아 늘 fallback 으로 떨어졌다(2026-12-03 발견, 12-07 수정).
+    m = re.search(re.escape(key) + r":\s*\{[^}]*?&quot;min&quot;:\s*([\d.]+)[^}]*?"
                   r"&quot;max&quot;:\s*([\d.]+)[^}]*?&quot;step&quot;:\s*([\d.]+)", html)
     if not m:
         return fallback
@@ -644,7 +769,7 @@ def grid_for(doc):
     return sizes, spacings
 
 
-def score(pages, fs, lh):
+def score(pages, fs, lh, target=None):
     """좋은 조판의 차례 — 쪽수가 적을수록, 그다음 글자가 클수록, 그다음 덜 헐거울수록.
 
     본문크기를 채움률보다 앞에 둔다. 인쇄해서 사람이 읽는 문서라 2%p 더 채우자고
@@ -657,7 +782,10 @@ def score(pages, fs, lh):
     # 헐겁다는 이유로 본문을 쓸데없이 줄이는 쪽을 고르게 된다.
     fills = [p["fill"] for p in pages]
     body = fills[:-1] or fills
-    return (len(pages), -fs, -lh, -min(body))
+    # 쪽 수 목표를 못 맞추면 글자 크기보다 「덜 넘치는 것」이 먼저다. 그래야 몇 줄을
+    # 줄이면 되는지가 가장 작게 나오고, 원고를 줄인 뒤 다시 돌리면 그때 큰 글자를 고른다.
+    over = sum(fills[target:]) if target and len(pages) > target else 0.0
+    return (len(pages), over, -fs, -lh, -min(body))
 
 
 def measure_pack(pr, doc, fs, lh, base, blocks=None):
@@ -687,7 +815,7 @@ def measure_pack(pr, doc, fs, lh, base, blocks=None):
     return pages
 
 
-def sweep(pr, doc, cur_pages, cur, blocks, avail, no_split):
+def sweep(pr, doc, cur_pages, cur, blocks, avail, no_split, target=None):
     """속성 패널 범위 안에서 더 나은 본문크기·줄간을 찾는다.
 
     한 쪽 줄이는 것이 첫째 목표다. 높이는 본문크기·줄간에 대체로 비례하므로
@@ -695,19 +823,25 @@ def sweep(pr, doc, cur_pages, cur, blocks, avail, no_split):
     전 조합(49가지)을 다 재면 느려서 여섯 개만 본다.
     """
     sizes, spacings = grid_for(doc)
+    # 합격선(13px) 아래는 후보에서 뺀다. 속성 패널 눈금은 12.5px 부터라 그대로 두면
+    # 긴 보고서가 12.5px 로 줄고 judge() 에서 불합격이 났다(2026-12-03 인사이동 문서).
+    sizes = [x for x in sizes if x >= MIN_BODY_PX] or sizes
     dfs, dlh = cur
     total = sum(p["fill"] for p in cur_pages)      # 내용 전체가 몇 쪽어치인가
-    want = max(1, int(total)) if total > int(total) else max(1, int(total))
+    want = max(1, int(total))
+    if target and target < len(cur_pages):
+        want = target                              # 쪽 수 목표가 있으면 그게 먼저다
     need = want / total if total else 1.0
 
     base = dfs * dlh
+    small = dfs < MIN_BODY_PX      # 이미 13px 아래로 새겨진 문서 — 키우는 것이 먼저다
     cands = []
     for fs in sizes:
         for lh in spacings:
             if (fs, lh) == (dfs, dlh):
                 continue
             est = (fs * lh) / base
-            if est > need * 1.04:                  # 지금보다 쪽이 늘 만한 것은 뺀다
+            if est > need * 1.04 and not small:    # 지금보다 쪽이 늘 만한 것은 뺀다
                 continue
             # 이 조판이면 내용이 몇 쪽어치가 되는지 어림. 먼저 쪽수로 묶고,
             # 같은 쪽수 안에서 큰 글자부터 본다. 큰 글자만 훑으면 쪽이 줄어드는
@@ -716,9 +850,12 @@ def sweep(pr, doc, cur_pages, cur, blocks, avail, no_split):
             cands.append((pred, -fs, -lh, fs, lh))
     cands.sort()
 
-    best = (score(cur_pages, dfs, dlh), dfs, dlh, cur_pages, blocks)
+    best = (score(cur_pages, dfs, dlh, target), dfs, dlh, cur_pages, blocks)
+    if small:
+        # 13px 아래인 지금 값은 쪽이 적어도 고르지 않는다 — 합격선 안의 후보가 이긴다
+        best = ((float("inf"),), dfs, dlh, cur_pages, blocks)
     for n, (_pred, _a, _b, fs, lh) in enumerate(cands):
-        if n >= 8:
+        if n >= (12 if target else 8):
             break
         # 조판값이 바뀌면 줄바꿈이 달라져 자를 자리도 달라진다. 지금 조판에서 만든
         # 쪼개기를 물려받으면 안 되므로, 후보마다 나누지 않은 원본에서 다시 시작한다.
@@ -728,7 +865,7 @@ def sweep(pr, doc, cur_pages, cur, blocks, avail, no_split):
         pages = measure_pack(pr, doc, fs, lh, base=False, blocks=bl)
         if any(p["fill"] > 1.0 for p in pages):
             continue
-        sc = score(pages, fs, lh)
+        sc = score(pages, fs, lh, target)
         if sc < best[0]:
             best = (sc, fs, lh, pages, bl)
     return best[1], best[2], best[3], best[4]
@@ -766,6 +903,15 @@ def main():
     no_sweep = "--no-sweep" in sys.argv
     no_split = "--no-split" in sys.argv
     no_keep = "--no-keep" in sys.argv
+    target = None
+    for a in sys.argv[1:]:
+        if a.startswith("--pages="):
+            try:
+                target = int(a.split("=", 1)[1])
+            except ValueError:
+                raise SystemExit("--pages=N 의 N 은 쪽 수(정수)다")
+            if target < 1:
+                raise SystemExit("--pages=N 의 N 은 1 이상이다")
     if len(args) != 1:
         raise SystemExit(__doc__)
     path = os.path.abspath(args[0])
@@ -773,9 +919,21 @@ def main():
 
     doc = Doc(path)
     pr = Prober(repo)
+    pr.asset_dir = os.path.dirname(path)
     try:
         before = pr.probe(doc.src)
-        table(f"{os.path.basename(path)}  ← 지금", before["pages"])
+        table(f"{os.path.basename(path)}  ← 지금", before["pages"],
+              f"  ·  목표 {target}쪽" if target else "")
+
+        # 0) 지난 회차가 남긴 것을 걷어 낸다 — 브라우저 표시(data-dc-tpl)와,
+        #    나란히 남은 표 조각(합쳐 원래 표로 돌린다)
+        leaked = sum(len(DC_TPL.findall(b)) for b in doc.blocks)
+        doc.blocks = [DC_TPL.sub("", b) for b in doc.blocks]
+        doc.blocks, rejoined = rejoin_tables(doc.blocks)
+        if leaked or rejoined:
+            doc.src = doc.render([doc.blocks])
+        if rejoined:
+            print(f"\n  ⋯ 지난번에 나눈 표 조각 {rejoined}곳을 다시 합쳤다")
 
         # 지금 문서에 실제로 박혀 있는 조판값. 눈금의 기본값이 아니라
         # 렌더에서 읽는다 — 한 번 fit 한 문서는 값이 이미 바뀌어 있다.
@@ -792,18 +950,22 @@ def main():
                              blocks=None if no_split else blocks)
 
         # 2) 그래도 마지막 쪽이 헐겁거나 어디든 넘치면 조판값까지 맞춰 본다
+        over_target = bool(target) and len(pages) > target
         need_sweep = (not no_sweep and len(pages) > 1
-                      and (pages[-1]["fill"] < 0.80
+                      and (pages[-1]["fill"] < 0.80 or over_target or fs < MIN_BODY_PX
                            or any(p["fill"] > 1.0 for p in pages)))
         if need_sweep:
-            print("\n  ⋯ 마지막 쪽이 헐거워 본문크기·줄간을 함께 맞춰 보는 중")
+            why_sweep = ('목표 ' + str(target) + '쪽에 맞추려고' if over_target else
+                         f'본문 {fs:g}px 가 합격선(13px) 아래라' if fs < MIN_BODY_PX else '마지막 쪽이 헐거워')
+            print(f"\n  ⋯ {why_sweep}"
+                  " 본문크기·줄간을 함께 맞춰 보는 중")
             fs, lh, pages, blocks = sweep(pr, doc, pages, (dfs, dlh),
-                                          blocks, avail, no_split)
+                                          blocks, avail, no_split, target)
 
         page_html = [p["html"] for p in pages]
         if not no_keep:
             page_html = keep_units(pr, doc, page_html, fs, lh, avail)
-        out = doc.render(page_html)
+        out = restore_assets(doc.render(page_html), pr.asset_back)
         if (fs, lh) != (dfs, dlh):
             # 문서 전체를 손봐야 한다. @property 는 머리말에 있지만 x-dc 의
             # 속성 기본값(data-props · renderVals 의 ?? 14)은 </doc-page> 뒤에
@@ -833,6 +995,11 @@ def main():
 
         # 합격 기준 — 통과 못 하면 사람이 볼 자리를 짚어 준다
         why = judge(after["pages"], fs, squeezable, stretchable)
+        if target and after["pageCount"] > target:
+            extra = sum(q["usedPx"] for q in after["pages"][target:])
+            why.insert(0, f"목표 {target}쪽을 못 맞췄다 — {after['pageCount']}쪽(본문 {fs:g}px / 줄간 {lh:g}). "
+                          f"최소 약 {math.ceil(extra / (fs * lh))}줄(이 조판 기준)을 줄여야 한다. 원고 줄이기 후보를 만들어 "
+                          f"승인받는다(STYLE.md 「쪽 수를 정해 주면」)")
         sq = [q["page"] for q in after["pages"]
               if q["usedPx"] > q["availPx"] + EPS and q["page"] in squeezable]
         if sq:
