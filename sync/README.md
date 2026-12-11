@@ -40,6 +40,19 @@ git add -A && git commit && git push
 ./sync/topdf.sh   내문서.dc.html      # 확인용 PDF (아무것도 주입하지 않는다)
 ```
 
+**윈도우에서는**(2026-12-11) `.sh` 대신 파이썬으로 직접 돌린다. `fit.py`·`topdf.py` 는
+크롬(없으면 엣지)과 Pretendard TTF 를 맥·윈도우·리눅스 경로에서 찾는다. 다른 곳에 있으면
+`CHROME_PATH`(실행 파일), `PRETENDARD_DIR`(글꼴 폴더) 환경변수로 준다. `measure.sh`·`orphan.sh`
+는 bash 전용이라 윈도우에서는 `fit.py --dry` 로 판정을 대신한다.
+
+```
+python sync\fit.py --dry 내문서.dc.html
+python sync\topdf.py 내문서.dc.html
+```
+
+서식 화면(`runtime/support.js`)은 React·Babel 을 unpkg.com 에서 불러온다. 이 주소가 막힌
+망에서는 화면이 빈 채로 나온다. 빈 화면이면 unpkg.com 접속부터 확인한다.
+
 `topdf.sh`는 macOS Chrome의 헤드리스 출력이다. 글꼴은 맥에 설치된 Pretendard 를
 물리지만 React는 CDN에서 불러온다. 고정 대기 시간 후 출력하므로 결과 파일을 반드시
 열어 글꼴·내용·쪽 경계를 확인한다. 브라우저와 PDF를 비교할 때 글꼴 파일·용지·배율·

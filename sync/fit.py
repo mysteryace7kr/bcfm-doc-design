@@ -36,7 +36,58 @@ import threading
 import hashlib
 import urllib.parse
 
-CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+def _find_chrome():
+    """크롬(또는 엣지) 실행 파일을 찾는다. 맥·윈도우·리눅스. CHROME_PATH 로 직접 줄 수 있다."""
+    env = os.environ.get("CHROME_PATH")
+    if env and os.path.exists(env):
+        return env
+    cands = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
+    for base in (os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)"),
+                 os.environ.get("LOCALAPPDATA")):
+        if base:
+            cands.append(os.path.join(base, "Google", "Chrome", "Application", "chrome.exe"))
+    for base in (os.environ.get("PROGRAMFILES(X86)"), os.environ.get("PROGRAMFILES")):
+        if base:
+            cands.append(os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe"))
+    for c in cands:
+        if os.path.exists(c):
+            return c
+    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome"):
+        w = shutil.which(name)
+        if w:
+            return w
+    return cands[0]  # 못 찾으면 맥 경로(종전 동작). 실행 때 오류로 드러난다
+
+
+def _font_dirs():
+    """Pretendard TTF 를 찾을 폴더. PRETENDARD_DIR 로 직접 줄 수 있다."""
+    dirs = []
+    if os.environ.get("PRETENDARD_DIR"):
+        dirs.append(os.environ["PRETENDARD_DIR"])
+    dirs.append(os.path.expanduser("~/Library/Fonts"))          # 맥
+    dirs.append("/Library/Fonts")
+    if os.environ.get("LOCALAPPDATA"):                           # 윈도우(사용자 설치)
+        dirs.append(os.path.join(os.environ["LOCALAPPDATA"], "Microsoft", "Windows", "Fonts"))
+    dirs.append(os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts"))  # 윈도우(모든 사용자)
+    dirs += [os.path.expanduser("~/.local/share/fonts"), os.path.expanduser("~/.fonts"),
+             "/usr/share/fonts", "/usr/local/share/fonts"]     # 리눅스
+    return dirs
+
+
+def _find_font(style):
+    name = f"Pretendard-{style}.ttf"
+    for d in _font_dirs():
+        p = os.path.join(d, name)
+        if os.path.exists(p):
+            return p
+        if os.path.isdir(d) and d.startswith(("/usr", os.path.expanduser("~/.local"))):
+            for root, _, files in os.walk(d):
+                if name in files:
+                    return os.path.join(root, name)
+    return None
+
+
+CHROME = _find_chrome()
 EPS = 0.5          # 반올림 오차 여유(px)
 SAFETY = 2.0       # 지면 바닥에 남겨 두는 여유(px). 소수점에서 잘리는 것을 막는다
 # 쪽을 채우는 상한. 서식의 「채움 맞춤」 적정 범위(95~98%)의 위끝이다. 100% 까지
@@ -258,19 +309,20 @@ class Prober:
                 raise SystemExit(f"런타임을 못 찾았다: {f}")
         shutil.copy(os.path.join(repo, "sync", "fit-probe.js"), self.work)
 
-        # 측정용 글꼴 — 맥에 설치된 Pretendard 를 그대로 쓴다. 내려받지 않는다.
+        # 측정용 글꼴 — 이 PC 에 설치된 Pretendard 를 그대로 쓴다. 내려받지 않는다.
         # 네트워크 웹폰트는 헤드리스 크롬에서 제때 안 앉아 대체 글꼴로 재는 사고가
         # 난다(같은 문장이 6% 좁게 잡혀 줄바꿈이 달라진다). 로컬 TTF 로 막는다.
         WEIGHT = {400: "Regular", 500: "Medium", 700: "Bold"}
         self.fonts = []
         for w, style in WEIGHT.items():
-            src = os.path.expanduser(f"~/Library/Fonts/Pretendard-{style}.ttf")
-            if os.path.exists(src):
+            src = _find_font(style)
+            if src:
                 shutil.copy(src, os.path.join(self.work, f"Pretendard-{w}.ttf"))
                 self.fonts.append(w)
         if len(self.fonts) != 3:
-            raise SystemExit("측정용 글꼴이 없다 — Pretendard Regular·Medium·Bold 를 "
-                             "맥에 설치해야 한다(~/Library/Fonts).")
+            raise SystemExit("측정용 글꼴이 없다 — Pretendard Regular·Medium·Bold(TTF)를 "
+                             "설치해야 한다. 맥 ~/Library/Fonts, 윈도우 글꼴 폴더에서 찾는다. "
+                             "다른 곳에 두었으면 PRETENDARD_DIR 에 그 폴더를 준다.")
 
         s = socket.socket()
         s.bind(("127.0.0.1", 0))
